@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="paper">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LOCAL.AI — Swiss Editorial Workbench</title>
+  <link rel="stylesheet" href="vendor/katex/katex.min.css" />
+  <link rel="stylesheet" href="styles.css?v=5.3" />
+</head>
+<body>
+  <!-- Subtle Offline Analog Paper Grain (SVG Data URI, zero network) -->
+  <div class="grain-layer" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- Left Architectural Rail -->
+    <aside class="sidebar" id="sidebar">
+      <div class="rail-header">
+        <div class="brand-lockup">
+          <span class="bauhaus-sq" aria-hidden="true"></span>
+          <div class="brand-stack">
+            <span class="brand-word">LOCAL.AI</span>
+            <span class="brand-meta">ED.04 // OFFLINE</span>
+          </div>
+        </div>
+        <button class="rail-icon-btn mobile-only" id="closeSidebarBtn" type="button" title="关闭侧栏">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M3 3l10 10M13 3L3 13"/>
+          </svg>
+        </button>
+      </div>
+
+      <button class="new-session-btn" id="newChatBtn" type="button">
+        <span class="btn-index">+</span>
+        <span class="btn-label">新建对话</span>
+        <span class="btn-key">CTRL+K</span>
+      </button>
+
+      <div class="rail-section-head">
+        <span>INDEX / 会话归档</span>
+        <span id="chatCountBadge">01</span>
+      </div>
+      <input id="chatSearchInput" class="rail-search" type="search" placeholder="筛选历史会话…" />
+      <div class="chat-list" id="chatList"></div>
+
+      <div class="rail-footer">
+        <button class="rail-foot-btn" id="openSettingsBtn" type="button">
+          <span class="foot-code">CFG</span>
+          <span>设置</span>
+        </button>
+        <button class="rail-foot-btn" id="exportChatBtn" type="button" title="导出为 Markdown">
+          <span class="foot-code">EXP</span>
+          <span>导出</span>
+        </button>
+        <button class="rail-foot-btn" id="printChatBtn" type="button">
+          <span class="foot-code">PRT</span>
+          <span>打印</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Editorial Grid Area -->
+    <main class="main-area">
+      <!-- Crisp Solid Architectural Topbar (NO backdrop-filter parent bug) -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="bar-btn" id="toggleSidebarBtn" type="button" title="切换侧栏">
+            <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5">
+              <rect x="2" y="2.5" width="14" height="13"/><line x1="6.5" y1="2.5" x2="6.5" y2="15.5"/>
+            </svg>
+          </button>
+
+          <div class="topbar-divider" aria-hidden="true"></div>
+
+          <!-- Solid Model Switcher -->
+          <div class="model-switcher" id="modelSwitcher">
+            <button class="model-trigger" id="modelTrigger" type="button">
+              <span class="state-led" id="activeStatusDot"></span>
+              <span class="trigger-index" id="activeModelIndex">00</span>
+              <span class="trigger-name" id="activeModelName">CONNECTING...</span>
+              <span class="vision-stamp hidden" id="activeVisionBadge">VISION</span>
+              <svg class="trigger-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6">
+                <path d="M2.5 4.5L6 8l3.5-3.5"/>
+              </svg>
+            </button>
+
+            <div class="model-sheet hidden" id="modelMenu" role="dialog" aria-label="选择本地模型">
+              <div class="sheet-head">
+                <span class="sheet-title">MODEL INDEX // 本地模型切换</span>
+                <button class="sheet-action" id="refreshModelsBtn" type="button">REFRESH</button>
+              </div>
+              <div class="sheet-list" id="modelMenuList"></div>
+              <div class="sheet-foot">
+                <span class="sheet-hint" id="routerModeHint">ROUTER · MAX 1 IN RAM</span>
+                <button class="sheet-action danger" id="unloadAllBtn" type="button">UNLOAD RAM</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="telemetry-readout" id="telemetryPill" title="最近一次推理吞吐">
+            <span class="tele-label">TPS</span>
+            <span class="tele-val" id="telemetryText">READY</span>
+          </div>
+          <div class="topbar-divider" aria-hidden="true"></div>
+          <button class="theme-switch" id="themeToggleBtn" type="button" title="切换暖米白印刷纸 / 近黑暗室主题">
+            <span class="theme-dot"></span>
+            <span id="themeLabel">PAPER</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Model Loading Progress Strip -->
+      <div class="loading-strip hidden" id="loadingBanner">
+        <div class="loading-bar-track"><div class="loading-bar-fill"></div></div>
+        <div class="loading-strip-inner">
+          <span class="loading-code">LOADING</span>
+          <span id="loadingBannerText">正在载入模型…</span>
+        </div>
+      </div>
+
+      <!-- Scrollable Conversation Canvas -->
+      <section class="chat-scroll" id="chatScroll">
+        <div class="canvas-grid">
+          <!-- Swiss Modernist Editorial Welcome Poster -->
+          <div class="poster-hero" id="welcomeHero">
+            <div class="poster-meta-row">
+              <span class="reg-mark">+</span>
+              <span>GRID 12 // PORTABLE LOCAL ENGINE</span>
+              <span class="poster-meta-right">ZERO CLOUD · 100% LOCAL</span>
+            </div>
+
+            <div class="poster-split">
+              <div class="poster-headline-col">
+                <div class="kinetic-mask"><span class="kinetic-line l1">LOCAL</span></div>
+                <div class="kinetic-mask"><span class="kinetic-line l2">INTELLIGENCE<span class="vermilion-dot">.</span></span></div>
+                <div class="poster-rule-anim"></div>
+              </div>
+              <div class="poster-aside-col">
+                <div class="poster-kicker">EDITION 04 / WORKBENCH</div>
+                <p class="poster-lead">
+                  随身 U 盘离线多模型工作台。严格本地执行，顶部索引一键热切换四款专用模型，支持剪贴板识图、代码排错与长文档编译。
+                </p>
+                <div class="poster-coords">
+                  <span>01 — VISION</span>
+                  <span>02 — CODE</span>
+                  <span>03 — DOC</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="poster-index-grid">
+              <button class="index-card" type="button" data-starter-model="Qwen3-Coder-30B-A3B-Instruct" data-starter-prompt="帮我写一个 Python 脚本：递归扫描指定目录下的 Markdown 文件，提取一级和二级标题并输出结构化目录。">
+                <div class="index-card-top">
+                  <span class="card-num">01</span>
+                  <span class="card-tag">CODE // 30B-MoE</span>
+                </div>
+                <div class="card-title">代码编写与架构重构</div>
+                <div class="card-desc">切换 Qwen3-Coder-30B-A3B，高吞吐精准编码</div>
+                <div class="card-bar"></div>
+              </button>
+
+              <button class="index-card" type="button" data-starter-model="Qwen3.5-4B" data-starter-prompt="请准确识别这张图片中的文字、表格与结构，并用规范的 Markdown 输出。">
+                <div class="index-card-top">
+                  <span class="card-num">02</span>
+                  <span class="card-tag">VISION // OCR</span>
+                </div>
+                <div class="card-title">截图识图与文档提取</div>
+                <div class="card-desc">直接 Ctrl+V 粘贴截图，自动匹配多模态模型</div>
+                <div class="card-bar"></div>
+              </button>
+
+              <button class="index-card" type="button" data-starter-model="Qwen3-30B-A3B-Instruct-2507" data-starter-prompt="请润色并优化以下文档的结构与措辞，使其更精炼专业，保留全部核心事实：&#10;&#10;">
+                <div class="index-card-top">
+                  <span class="card-num">03</span>
+                  <span class="card-tag">EDITORIAL // DOC</span>
+                </div>
+                <div class="card-title">文档润色与结构修订</div>
+                <div class="card-desc">支持直接拖入 .md / .txt 与源代码文件</div>
+                <div class="card-bar"></div>
+              </button>
+
+              <button class="index-card" type="button" data-starter-model="Qwen3-30B-A3B-Instruct-2507" data-starter-prompt="请精准翻译以下内容，中文译成英文，英文译成中文，保持原有排版格式：&#10;&#10;">
+                <div class="index-card-top">
+                  <span class="card-num">04</span>
+                  <span class="card-tag">TRANSLATE // BI</span>
+                </div>
+                <div class="card-title">精准中英互译</div>
+                <div class="card-desc">调用 Qwen3-30B-A3B，直出准确不啰嗦</div>
+                <div class="card-bar"></div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Editorial Turn Stream -->
+          <div class="messages" id="messages"></div>
+        </div>
+      </section>
+
+      <!-- Floating Jump-to-Bottom Button (appears when scrolled up) -->
+      <button class="scroll-bottom-btn hidden" id="scrollBottomBtn" type="button" title="回到底部并恢复自动跟随">
+        <span class="scroll-bottom-arrow">↓</span>
+        <span>回到底部</span>
+      </button>
+
+      <!-- Architectural Composer Deck -->
+      <footer class="composer-deck">
+        <div class="composer-frame" id="composerCard">
+          <div class="attachments-bar hidden" id="attachmentsBar"></div>
+
+          <textarea
+            id="promptInput"
+            rows="1"
+            placeholder="输入指令，Ctrl+V 直接粘贴截图，或拖入文档 / 源码文件…"
+          ></textarea>
+
+          <div class="composer-bar">
+            <div class="composer-left">
+              <input type="file" id="imageFileInput" accept="image/*" multiple class="hidden" />
+              <input type="file" id="docFileInput" accept=".pdf,.docx,.txt,.md,.markdown,.py,.js,.ts,.tsx,.jsx,.json,.csv,.html,.css,.scss,.xml,.yaml,.yml,.toml,.ini,.sql,.sh,.ps1,.bat,.c,.cpp,.h,.hpp,.java,.go,.rs,.log" multiple class="hidden" />
+
+              <button class="tool-chip" id="uploadImageBtn" type="button" title="上传图片或直接 Ctrl+V 粘贴截图">
+                <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <rect x="1.5" y="2.5" width="13" height="11"/><circle cx="5.2" cy="6" r="1.1"/><path d="M1.5 11.5l3.5-3.2 2.8 2.4 2.4-2.1 4.3 3.4"/>
+                </svg>
+                <span>图片</span>
+              </button>
+
+              <button class="tool-chip" id="uploadDocBtn" type="button" title="导入文本 / Markdown / 代码文件">
+                <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <path d="M3.5 1.5h6l3 3v10h-9v-13z"/><path d="M9.5 1.5v3h3"/>
+                </svg>
+                <span>文档</span>
+              </button>
+
+              <!-- Braun / Swiss Hardware-Grade Thinking Intensity Stepper -->
+              <div class="effort-box" id="effortControl" role="radiogroup" aria-label="思考强度" title="选择深度思考强度（关闭=直出，低=512，中=2048，高=不限）">
+                <span class="effort-caption">THINK</span>
+                <div class="effort-track" id="effortSegmented">
+                  <button type="button" class="effort-seg" data-effort="off">关</button>
+                  <button type="button" class="effort-seg" data-effort="low">低</button>
+                  <button type="button" class="effort-seg" data-effort="medium">中</button>
+                  <button type="button" class="effort-seg" data-effort="high">高</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="composer-right">
+              <span id="ctxMeter"></span><span class="enter-hint">ENTER ↵</span>
+              <button class="send-block" id="sendBtn" type="button" title="发送">
+                <span>发送</span>
+                <svg viewBox="0 0 14 14" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M2 7h10M8 3l4 4-4 4"/>
+                </svg>
+              </button>
+              <button class="stop-block hidden" id="stopBtn" type="button" title="中断生成">
+                <span class="stop-sq"></span>
+                <span>停止</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="drop-overlay hidden" id="dropOverlay">
+          <div class="drop-overlay-box">
+            <span class="drop-code">DROP // INPUT</span>
+            <span>松开鼠标导入图片或文档</span>
+          </div>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Solid Opaque Settings Sheet -->
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <span>PARAMETERS // 参数与系统提示词</span>
+        <button class="sheet-action" id="closeSettingsBtn" type="button">CLOSE</button>
+      </div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label for="systemPromptInput">SYSTEM PROMPT / 系统指令</label>
+          <textarea id="systemPromptInput" rows="4" placeholder="设定助手的专业定位与输出规范…"></textarea>
+        </div>
+        <label><input id="autoSampling" type="checkbox" checked> 自动适配模型与场景最佳采样参数</label>
+        <div class="field-grid">
+          <div class="field-group">
+            <label for="tempInput">TEMPERATURE <strong id="tempValue">0.6</strong></label>
+            <input type="range" id="tempInput" min="0" max="1.5" step="0.05" value="0.6" />
+          </div>
+          <div class="field-group">
+            <label for="maxTokensInput">MAX TOKENS <strong id="maxTokensValue">4096</strong></label>
+            <input type="range" id="maxTokensInput" min="256" max="16384" step="256" value="4096" />
+          </div>
+        </div>
+        <div class="field-group">
+          <label>LOCAL OPENAI API ENDPOINT</label>
+          <div class="endpoint-box">
+            <code id="apiEndpointBox">http://127.0.0.1:8080/v1</code>
+            <button class="sheet-action" id="copyApiBtn" type="button">COPY</button>
+          </div>
+        </div>
+      </div>
+      <div class="history-actions">
+        <button class="btn-outline" id="exportAll">导出全部记录 (.json)</button>
+        <button class="btn-outline" id="importAll">导入记录 (.json)</button>
+        <input hidden type="file" id="historyFile" accept=".json">
+      </div>
+      <div class="modal-foot">
+        <button class="btn-outline" id="resetSettingsBtn" type="button">恢复默认</button>
+        <button class="btn-solid" id="saveSettingsBtn" type="button">应用设置</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Solid Swiss Toast -->
+  <div class="toast hidden" id="toast"></div>
+
+  <!-- Lightbox -->
+  <div class="modal-backdrop hidden" id="lightboxModal">
+    <img id="lightboxImg" alt="图片预览" />
+  </div>
+
+  <script src="vendor/katex/katex.min.js"></script>
+  <script src="app.js?v=5.3"></script>
+</body>
+</html>

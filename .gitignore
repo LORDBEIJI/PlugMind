@@ -1,0 +1,21 @@
+# Ignore large local GGUF models (users drop their own .gguf files into models/)
+models/*.gguf
+models/*.bin
+models/*.safetensors
+
+# Ignore compiled llama.cpp binaries (bundled in GitHub Releases or installed via scripts/install-engine.ps1)
+bin/cpu/
+bin/vulkan/
+bin/*.exe
+bin/*.dll
+bin/*.zip
+
+# OS & temporary runtime files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+*.out
+*.err
+localai-preset-*.ini

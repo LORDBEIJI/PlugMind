@@ -1,0 +1,2 @@
+# Put any .gguf model files (and optional matching *mmproj*.gguf files) in this directory.
+# Launch scripts auto-discover all .gguf models placed here.
