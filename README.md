@@ -1,31 +1,37 @@
+![PLUGMIND. — Plug in. Think anywhere. Your AI. Your drive. Your rules.](docs/cover.png)
+
 # PLUGMIND.
 
-**Plug in. Think anywhere.**  
-插入即用，随处思考。
+**Plug in. Think anywhere.** · **Your AI. Your drive. Your rules.**  
+插入即用，随处思考。你的 AI，你的设备，你做主。
 
 > A portable, offline AI workspace that fits on a USB drive.  
 > 在 Windows x64 电脑上，用自己的 GGUF 模型离线聊天、读文档、看截图。把工作台和模型装进同一个 U 盘，换台电脑也能直接启动。
 
-[**下载便携版 `PlugMind-v1.0.1-win64.zip`**](https://github.com/LORDBEIJI/PlugMind/releases/latest/download/PlugMind-v1.0.1-win64.zip) · [快速开始](#快速开始) · [使用说明](使用说明.md) · [English](README.en.md)
+[**下载最新便携版 `PlugMind-win64-portable.zip`**](https://github.com/LORDBEIJI/PlugMind/releases/latest/download/PlugMind-win64-portable.zip) · [历史版本](https://github.com/LORDBEIJI/PlugMind/releases) · [快速开始](#快速开始) · [使用说明](使用说明.md) · [English](README.en.md)
 
-> 便携包已内置 `llama.cpp` CPU / Vulkan 双后端引擎与全部离线网页依赖，**不含模型**。放入任意兼容 `.gguf` 模型即可离线运行。
+> 便携包已内置 `llama.cpp` CPU / Vulkan 双后端引擎与全部离线网页依赖，**不含模型**。放入任意兼容 `.gguf` 模型即可离线运行。上方下载链接永久指向最新正式版，并由 GitHub Actions 自动同步发布。
 
-![纸白主题下的星轨摄影问答和参数表](docs/paper.png)
+## 实机演示
+
+![PLUGMIND. 实机演示：从 U 盘启动、一键切换本地模型、截图识图到实时流式回答](docs/demo.gif)
+
+*实机离线录制：展示从 U 盘启动 Router 工作台、热切换 `Qwen3.5-2B (VISION)`、导入硬件参数截图到实时流式表格输出的完整流程。*
 
 <details>
-<summary>查看墨黑主题与模型切换菜单</summary>
+<summary>查看纸白（Paper）与墨黑（Ink）双主题实机截图</summary>
 
-![墨黑主题下的模型选择菜单](docs/ink.png)
+![纸白主题下的公式与表格排版实机截图](docs/paper.png)
+
+![墨黑主题下的多模型索引切换菜单实机截图](docs/ink.png)
 
 </details>
-
-*截图使用实际网页和模拟接口，示例对话及速度数字仅用于展示界面。*
 
 ---
 
 ## 快速开始
 
-1. **解压便携包** `PlugMind-v1.0.1-win64.zip` 到 U 盘或本机任意目录（需允许运行本地程序与 Windows PowerShell 5.1）。
+1. **解压便携包** `PlugMind-win64-portable.zip` 到 U 盘或本机任意目录（需允许运行本地程序与 Windows PowerShell 5.1）。
 2. **放入一个模型**：初次使用推荐从 [Qwen3.5-2B 文件列表](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/tree/main) 下载 `Qwen3.5-2B-Q4_K_M.gguf`，放进 `models/` 并保留文件名。
 3. **双击 `启动AI.bat`，按回车**：浏览器自动打开本机离线工作台。首次提问需等待模型载入内存。
 
@@ -60,7 +66,7 @@
 
 聊天记录保存在当前浏览器的 IndexedDB 中，直接拔插 U 盘不会自动带走记录。换电脑前在「设置」中**导出全部会话为 JSON**，到新电脑后导入即可。若默认端口 `8080` 被占用，启动器会切换端口，浏览器会视为独立站点。
 
-## 从源码运行
+## 从源码运行与自动化发布
 
 ```powershell
 git clone https://github.com/LORDBEIJI/PlugMind.git
@@ -69,6 +75,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-engine
 ```
 
 安装脚本需联网获取最新 `llama.cpp`（CPU + Vulkan）引擎，完成后按[快速开始](#快速开始)放入模型并启动。网页位于 `webui/`，无需构建。
+
+发布新版本时，只需推送 `v*` 标签（如 `git tag v1.1.0 && git push origin v1.1.0`），`.github/workflows/release.yml` 会自动下载最新双后端引擎、以 UTF-8 文件名打包固定名 `PlugMind-win64-portable.zip` 与版本归档包 `PlugMind-<tag>-win64.zip`，并附带 `SHA256SUMS.txt` 发布到 GitHub Releases。
 
 ## OpenAI 兼容 API
 

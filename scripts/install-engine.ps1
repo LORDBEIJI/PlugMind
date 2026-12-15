@@ -5,7 +5,10 @@ $VulkanDir = Join-Path $RootDir 'bin\vulkan'
 
 Write-Host '正在从 GitHub 获取最新 llama.cpp (Windows x64 CPU + Vulkan) 发布版本...' -ForegroundColor Cyan
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$headers = @{ 'User-Agent' = 'LocalAI-Installer' }
+$headers = @{ 'User-Agent' = 'PlugMind-Installer' }
+if ($env:GITHUB_TOKEN) {
+    $headers['Authorization'] = "Bearer $($env:GITHUB_TOKEN)"
+}
 $releases = Invoke-RestMethod -Uri 'https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=12' -Headers $headers
 
 $targetRelease = $null
