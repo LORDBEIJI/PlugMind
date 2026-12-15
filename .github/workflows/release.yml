@@ -1,0 +1,106 @@
+name: Release Portable Package
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.2)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            "${{ inputs.tag }}".Trim()
+          } else {
+            "${{ github.ref_name }}".Trim()
+          }
+          if ([string]::IsNullOrWhiteSpace($tag)) {
+            throw "Release tag could not be resolved."
+          }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Target release tag: $tag"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download llama.cpp (CPU + Vulkan) Windows x64 engines
+        id: engine
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-engine.ps1 | Tee-Object -Variable log
+          $match = ($log -join "`n") | Select-String -Pattern '找到版本：(\S+)'
+          $engineTag = if ($match) { $match.Matches[0].Groups[1].Value } else { 'latest' }
+          "llama_tag=$engineTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Bundled llama.cpp tag: $engineTag"
+
+      - name: Build portable ZIP packages (UTF-8 filenames)
+        shell: pwsh
+        run: |
+          python .\scripts\package-release.py --tag "${{ steps.meta.outputs.tag }}" --repo . --out .\dist
+
+      - name: Generate Release Notes
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $llamaTag = "${{ steps.engine.outputs.llama_tag }}"
+          $shaLine = (Get-Content .\dist\SHA256SUMS.txt -First 1).Split(' ')[0]
+          $repo = "${{ github.repository }}"
+          $template = @'
+          ## PLUGMIND. __TAG__ — Plug in. Think anywhere.
+
+          > **Your AI. Your drive. Your rules.**  
+          > 插入即用，随处思考。你的 AI，你的设备，你做主。
+
+          ### 快速下载
+          - **固定最新版本包（推荐 / 与 README 永久同步）**：`PlugMind-win64-portable.zip`
+          - **版本归档包**：`PlugMind-__TAG__-win64.zip`
+
+          两个压缩包内容完全一致，已内置 Windows x64 `llama.cpp`（`__LLAMA_TAG__`）CPU / Vulkan 双后端引擎与全部离线网页依赖（KaTeX / PDF.js / Mermaid），**不含模型**。解压到 U 盘或本地目录，将任意兼容 `.gguf` 模型放入 `models/`，双击 **`启动AI.bat`** 回车即用。
+
+          ### 校验信息
+          - Bundled `llama.cpp`: `__LLAMA_TAG__`
+          - SHA-256: `__SHA__`
+
+          [快速开始](https://github.com/__REPO__#快速开始) · [English Guide](https://github.com/__REPO__/blob/main/README.en.md) · [跨设备 Agent 调优指南](https://github.com/__REPO__/blob/main/AGENT_ADAPT_GUIDE.md)
+          '@
+          $notes = $template.Replace('__TAG__', $tag).Replace('__LLAMA_TAG__', $llamaTag).Replace('__SHA__', $shaLine).Replace('__REPO__', $repo)
+          Set-Content -Path .\dist\RELEASE_NOTES.md -Value $notes -Encoding utf8
+
+      - name: Create or update GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $assets = @(
+            ".\dist\PlugMind-win64-portable.zip",
+            ".\dist\PlugMind-$tag-win64.zip",
+            ".\dist\SHA256SUMS.txt"
+          )
+          gh release view $tag --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $assets --clobber --repo "${{ github.repository }}"
+            gh release edit $tag --title "PLUGMIND. $tag · Windows x64 Portable" --notes-file .\dist\RELEASE_NOTES.md --repo "${{ github.repository }}"
+          } else {
+            gh release create $tag $assets --title "PLUGMIND. $tag · Windows x64 Portable" --notes-file .\dist\RELEASE_NOTES.md --repo "${{ github.repository }}"
+          }
