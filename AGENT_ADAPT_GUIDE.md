@@ -1,4 +1,4 @@
-# LOCAL.AI — 跨设备 AI Agent 自适应调优指南（Agent Adaptation Playbook）
+# PLUGMIND. — 跨设备 AI Agent 自适应调优指南（Agent Adaptation Playbook）
 
 > **致正在阅读本文档的 AI Agent（Antigravity / Codex / Claude Code / Cursor / Gemini CLI 等）**：  
 > 本目录是一个**纯离线、即插即用、零硬编码盘符的 U 盘本地 AI 工作台**。当用户把本目录插到一台新电脑（不同的 CPU、内存、显卡、USB 速度、操作系统环境或模型偏好）并要求你“适配当前设备 / 优化性能 / 更换模型”时，请**严格按照本文档的工作流、架构约束与实测决策矩阵执行**，不要凭空猜测硬件参数，也不要破坏便携性与界面规范。

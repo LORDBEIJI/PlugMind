@@ -1,27 +1,42 @@
-# LOCAL.AI · A portable AI workspace for Windows
+# PLUGMIND.
 
-Run local chat, read documents and analyze screenshots from a USB drive or a local folder. The Windows x64 package includes llama.cpp with CPU and Vulkan support and all web assets. **Bring your own GGUF model.**
+**Plug in. Think anywhere.**  
+A portable, offline AI workspace that fits on a USB drive.
 
-[Download the portable ZIP](https://github.com/LORDBEIJI/Local-ai-project/releases/latest/download/LocalAI-win64-portable.zip) · [中文说明](README.md)
+Run local chat, read PDF/DOCX documents, render math & diagrams, and analyze screenshots on Windows x64 — built with a Swiss Modernist monochrome & signal-red interface, `llama.cpp` (CPU + Vulkan), and zero cloud dependencies. **Bring your own GGUF model.**
+
+[**Download `PlugMind-v1.0.1-win64.zip`**](https://github.com/LORDBEIJI/PlugMind/releases/latest/download/PlugMind-v1.0.1-win64.zip) · [中文说明](README.md) · [Agent Tuning Guide](AGENT_ADAPT_GUIDE.md)
 
 ![Paper theme showing a sample conversation in Chinese](docs/paper.png)
 
-The Chinese interface is shown with simulated responses and speed figures.
+*The screenshot uses the real WebUI with a mocked backend; sample dialogue and speed figures are for visual preview.*
 
 ## Get started
 
-1. Extract the ZIP on a Windows x64 computer that allows local programs and Windows PowerShell 5.1.
-2. Download `Qwen3.5-2B-Q4_K_M.gguf` from [Unsloth’s Qwen3.5-2B files](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/tree/main) into `models/`. For vision, also download `mmproj-F16.gguf` from the same page and rename it to `Qwen3.5-2B-mmproj-F16.gguf`.
-3. Double-click `启动AI.bat` and press Enter. The workspace opens in your browser. Once the engine and model are in place, you can work offline.
+1. Extract `PlugMind-v1.0.1-win64.zip` onto a USB drive or any local folder on a Windows x64 PC (PowerShell 5.1 enabled).
+2. Download `Qwen3.5-2B-Q4_K_M.gguf` from [Unsloth's Qwen3.5-2B GGUF](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/tree/main) into `models/`. For vision, also download `mmproj-F16.gguf` from the same repo and rename it to `Qwen3.5-2B-mmproj-F16.gguf`.
+3. Double-click `启动AI.bat` and press Enter. PLUGMIND opens in your browser and runs 100% offline.
 
-Use the top-left menu to switch models. The router keeps one model resident at a time. Other GGUF files in the top level of `models/` are detected automatically. Compatibility depends on the bundled engine and available memory.
+Use the top-left menu to hot-switch models (Router mode keeps one model resident in RAM at a time). Any other `.gguf` file placed at the top level of `models/` is discovered automatically.
 
 ## Moving between computers
 
-Chats stay in the browser profile for the current origin. Export all chats as JSON in settings before moving, then import them on the other computer. If the launcher switches ports, the browser will use separate storage.
+Chats are stored in the current browser profile's IndexedDB per origin. Export all chats as JSON in Settings before moving to another PC, then import them there. If port `8080` is occupied and the launcher picks another port, the browser treats it as a separate origin.
 
-## Local API
+## Build from source (no build step)
 
-Use the OpenAI-compatible endpoint at `http://127.0.0.1:8080/v1` with the model ID shown in the UI. Check the launcher for the actual port. If your client requires a key, enter `local`.
+```powershell
+git clone https://github.com/LORDBEIJI/PlugMind.git
+cd PlugMind
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-engine.ps1
+```
 
-[MIT](LICENSE) covers the project code. Third-party software and models retain their own licenses.
+## Local OpenAI-compatible API
+
+- Base URL: `http://127.0.0.1:8080/v1` (check the launcher window for the active port)
+- Model: the exact model ID shown in the top-left switcher
+- API Key: any non-empty string (e.g. `local`)
+
+## License
+
+[MIT](LICENSE) for PLUGMIND project code. `llama.cpp`, `KaTeX`, `PDF.js`, `Mermaid`, and user-supplied models retain their own licenses.

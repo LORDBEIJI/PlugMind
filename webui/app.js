@@ -2023,7 +2023,7 @@
     $('exportAll').onclick = () => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([JSON.stringify({ chats:state.chats })], {type:'application/json'}));
-      a.download = 'LocalAI-' + Date.now() + '.json';
+      a.download = 'PlugMind-' + Date.now() + '.json';
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     };
