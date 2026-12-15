@@ -31,8 +31,10 @@
 | --- | --- | --- | --- |
 | [Qwen3.5-2B](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/tree/main) | `Qwen3.5-2B-Q4_K_M.gguf` | `Qwen3.5-2B-mmproj-F16.gguf` | 日常问答、截图文字提取 |
 | [Qwen3.5-4B](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/tree/main) | `Qwen3.5-4B-Q4_K_M.gguf` | `Qwen3.5-4B-mmproj-F16.gguf` | 推理、表格与图像分析 |
-| Qwen3-30B-A3B-Instruct-2507 | `Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf` | — | 长文改写、翻译 |
-| Qwen3-Coder-30B-A3B-Instruct | `Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf` | — | 编程、调试 |
+| [Qwen3-30B-A3B-Instruct-2507](https://huggingface.co/unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/tree/main) | `Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf` | — | 长文改写、翻译 |
+| [Qwen3-Coder-30B-A3B-Instruct](https://huggingface.co/unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF/tree/main) | `Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf` | — | 编程、调试 |
+
+> 国内网络不便访问 Hugging Face 时，可在 [ModelScope（魔搭社区）](https://modelscope.cn/models/unsloth/Qwen3.5-2B-GGUF/files) 搜索同名 `unsloth/*-GGUF` 仓库下载。
 
 启动器按文件名匹配这四套预设，也会扫描 `models/` 顶层的其他 GGUF 文件。能否加载取决于引擎版本、模型架构和可用内存。模型许可请查看各自的发布页。
 
