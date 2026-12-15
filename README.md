@@ -22,7 +22,7 @@
 
 ## Image Studio 本地生图与参考图编辑
 
-![PLUGMIND. Image Studio 实机离线样张：Z-Image-Turbo 原生中文海报 + FLUX.2-klein-4B 文生图与一键参考图二次编辑](docs/image-studio-showcase.png)
+![PLUGMIND. Image Studio 实机离线样张：Z-Image-Turbo 原生中文海报、FLUX.2-klein-4B 写实航天摄影与 Z-Image-Turbo 东方古典舞者](docs/image-studio-showcase.png)
 
 *以上三张样张均在轻薄本核显（AMD Radeon 880M · Vulkan）上 100% 离线直出，零云端 API、零生图审查拦截。*
 

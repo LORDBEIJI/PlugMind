@@ -21,7 +21,7 @@ Run local chat, read PDF/DOCX documents, render math & diagrams, analyze screens
 
 ## Image Studio: Local Image Generation & Reference Editing
 
-![PLUGMIND Image Studio offline samples: Z-Image-Turbo Chinese/English Swiss poster + FLUX.2-klein-4B text-to-image and reference-image editing](docs/image-studio-showcase.png)
+![PLUGMIND Image Studio offline samples: Z-Image-Turbo bilingual Swiss poster, FLUX.2-klein-4B photorealistic orbital spacecraft, and Z-Image-Turbo classical dancer](docs/image-studio-showcase.png)
 
 *All three plates above were rendered 100% offline on an integrated AMD Radeon 880M iGPU (Vulkan) — zero cloud APIs, zero server-side filters.*
 
