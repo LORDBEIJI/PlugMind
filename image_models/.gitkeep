@@ -1,0 +1,2 @@
+# Put local image-generation weights in this dedicated directory (e.g. FLUX.2-klein-4B, Z-Image-Turbo, or standalone SDXL checkpoints).
+# PLUGMIND auto-discovers supported image models placed here without mixing them with LLM weights in models/.

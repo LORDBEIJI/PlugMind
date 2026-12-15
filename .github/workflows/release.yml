@@ -41,17 +41,21 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Download llama.cpp (CPU + Vulkan) Windows x64 engines
+      - name: Download llama.cpp & stable-diffusion.cpp Windows x64 engines
         id: engine
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-engine.ps1 | Tee-Object -Variable log
-          $match = ($log -join "`n") | Select-String -Pattern '找到版本：(\S+)'
+          $joined = $log -join "`n"
+          $match = $joined | Select-String -Pattern '找到版本：(\S+)'
           $engineTag = if ($match) { $match.Matches[0].Groups[1].Value } else { 'latest' }
+          $sdMatch = $joined | Select-String -Pattern '找到生图引擎版本：(\S+)'
+          $sdTag = if ($sdMatch) { $sdMatch.Matches[0].Groups[1].Value } else { 'latest' }
           "llama_tag=$engineTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          Write-Host "Bundled llama.cpp tag: $engineTag"
+          "sd_tag=$sdTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Bundled llama.cpp tag: $engineTag | stable-diffusion.cpp tag: $sdTag"
 
       - name: Build portable ZIP packages (UTF-8 filenames)
         shell: pwsh
@@ -63,6 +67,7 @@ jobs:
         run: |
           $tag = "${{ steps.meta.outputs.tag }}"
           $llamaTag = "${{ steps.engine.outputs.llama_tag }}"
+          $sdTag = "${{ steps.engine.outputs.sd_tag }}"
           $shaLine = (Get-Content .\dist\SHA256SUMS.txt -First 1).Split(' ')[0]
           $repo = "${{ github.repository }}"
           $template = @'
@@ -75,15 +80,20 @@ jobs:
           - **固定最新版本包（推荐 / 与 README 永久同步）**：`PlugMind-win64-portable.zip`
           - **版本归档包**：`PlugMind-__TAG__-win64.zip`
 
-          两个压缩包内容完全一致，已内置 Windows x64 `llama.cpp`（`__LLAMA_TAG__`）CPU / Vulkan 双后端引擎与全部离线网页依赖（KaTeX / PDF.js / Mermaid），**不含模型**。解压到 U 盘或本地目录，将任意兼容 `.gguf` 模型放入 `models/`，双击 **`启动AI.bat`** 回车即用。
+          两个压缩包内容完全一致，已内置 Windows x64 **`llama.cpp`（`__LLAMA_TAG__`）CPU / Vulkan 双后端**、**`stable-diffusion.cpp`（`__SD_TAG__`）本地生图引擎**与全部离线网页依赖（KaTeX / PDF.js / Mermaid），**不含模型**。解压到 U 盘或本地目录，将对话 `.gguf` 放入 `models/`、生图权重放入 `image_models/`，双击 **`启动AI.bat`** 回车即用。
+
+          ### 核心亮点
+          - **Image Studio 本地生图工作台**：支持 `FLUX.2-klein-4B`（4 步写实生图 + 参考图编辑 `EDIT REF`）与 `Z-Image-Turbo`（原生精准中英文海报排版），零常驻内存开销，出图前自动卸载对话模型、出图后立即回收内存/显存。
+          - **对话与识图全能工作台**：Router 一键热切模型、四档思考强度、离线 PDF/DOCX/扫描件识图、KaTeX 数学公式与 Mermaid 图表预览。
 
           ### 校验信息
           - Bundled `llama.cpp`: `__LLAMA_TAG__`
+          - Bundled `stable-diffusion.cpp`: `__SD_TAG__`
           - SHA-256: `__SHA__`
 
-          [快速开始](https://github.com/__REPO__#快速开始) · [English Guide](https://github.com/__REPO__/blob/main/README.en.md) · [跨设备 Agent 调优指南](https://github.com/__REPO__/blob/main/AGENT_ADAPT_GUIDE.md)
+          [快速开始](https://github.com/__REPO__#快速开始) · [本地生图指南](https://github.com/__REPO__#image-studio-本地生图与参考图编辑) · [English Guide](https://github.com/__REPO__/blob/main/README.en.md) · [跨设备 Agent 调优指南](https://github.com/__REPO__/blob/main/AGENT_ADAPT_GUIDE.md)
           '@
-          $notes = $template.Replace('__TAG__', $tag).Replace('__LLAMA_TAG__', $llamaTag).Replace('__SHA__', $shaLine).Replace('__REPO__', $repo)
+          $notes = $template.Replace('__TAG__', $tag).Replace('__LLAMA_TAG__', $llamaTag).Replace('__SD_TAG__', $sdTag).Replace('__SHA__', $shaLine).Replace('__REPO__', $repo)
           Set-Content -Path .\dist\RELEASE_NOTES.md -Value $notes -Encoding utf8
 
       - name: Create or update GitHub Release

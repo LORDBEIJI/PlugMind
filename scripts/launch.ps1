@@ -106,6 +106,43 @@ $HostMem = Get-SystemMemoryInfo
 function Get-ServerPath($Mode) {
     Join-Path $RootDir "bin\$Mode\llama-server.exe"
 }
+function Get-SdCliPath {
+    Join-Path $RootDir 'bin\sd\sd-cli.exe'
+}
+function Get-SdBridgeScript {
+    Join-Path $PSScriptRoot 'sd-bridge.ps1'
+}
+function Get-DiscoveredImageModelNames {
+    $dir = Join-Path $RootDir 'image_models'
+    if (!(Test-Path -LiteralPath $dir)) { return @() }
+    $files = @(Get-ChildItem -LiteralPath $dir -File -ErrorAction SilentlyContinue | Where-Object { $_.Length -gt 0 })
+    if ($files.Count -eq 0) { return @() }
+    $names = New-Object System.Collections.ArrayList
+    $hasLlm = [bool]($files | Where-Object { $_.Name -match '(?i)qwen.*4b.*\.gguf$' })
+    $hasFlux2Vae = [bool]($files | Where-Object { $_.Name -match '(?i)flux2[-_]?vae\.(safetensors|sft|gguf)$' })
+    $hasAeVae = [bool]($files | Where-Object { $_.Name -match '(?i)(^ae\.|flux[-_]?ae\.).*(safetensors|sft|gguf)$' })
+    if ($hasLlm -and $hasFlux2Vae -and ($files | Where-Object { $_.Name -match '(?i)flux[-_]?2[-_]?klein.*\.(gguf|safetensors|sft)$' })) {
+        [void]$names.Add('FLUX.2-klein-4B')
+    }
+    if ($hasLlm -and $hasAeVae -and ($files | Where-Object { $_.Name -match '(?i)z[-_]?image[-_]?turbo.*\.(gguf|safetensors|sft)$' })) {
+        [void]$names.Add('Z-Image-Turbo')
+    }
+    foreach ($f in $files) {
+        if ($f.Extension -notmatch '(?i)^\.(gguf|safetensors|sft)$') { continue }
+        if ($f.Name -match '(?i)(flux[-_]?2[-_]?klein|z[-_]?image[-_]?turbo|vae|^ae\.|clip|t5xxl|umt5|mmproj|lora|llm|qwen3[-_]?4b)') { continue }
+        [void]$names.Add([IO.Path]::GetFileNameWithoutExtension($f.Name))
+    }
+    return @($names.ToArray())
+}
+function Start-SdBridge($SdPort, $LlamaPort) {
+    $sdCli = Get-SdCliPath
+    $bridgeScript = Get-SdBridgeScript
+    if (![IO.File]::Exists($sdCli) -or ![IO.File]::Exists($bridgeScript)) { return $null }
+    $psExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $args = '-NoLogo -NoProfile -ExecutionPolicy Bypass -File "{0}" -Port {1} -LlamaPort {2} -RootDir "{3}" -Backend auto' -f $bridgeScript, $SdPort, $LlamaPort, $RootDir
+    $logBase = Join-Path $env:TEMP ("plugmind-sd-bridge-{0}-{1}" -f $PID, $SdPort)
+    Start-ServerProcess $psExe $args $logBase
+}
 function Get-ModelEntry($Name) {
     foreach ($entry in $ModelCatalog) {
         if ($entry.Id -eq $Name) { return $entry }
@@ -363,10 +400,15 @@ while ($true) {
         if ($emptyAct -eq '0') { exit 0 }
         continue
     }
+    $imgModels = Get-DiscoveredImageModelNames
+    $sdReady = [IO.File]::Exists((Get-SdCliPath)) -and [IO.File]::Exists((Get-SdBridgeScript)) -and ($imgModels.Count -gt 0)
     $display = '纯 CPU'
     if ($mode -eq 'vulkan') { $display = 'Vulkan GPU' }
     Write-Host ""
-    Write-Host ("[1] 启动全能工作台（推荐 · 网页内一键切换已检测到的 {0} 款模型 + 极简 UI）" -f $ModelCatalog.Count) -ForegroundColor Cyan
+    if ($sdReady) {
+        Write-Host ("生图工作台：已就绪（检测到 {0} 款生图模型：{1}）" -f $imgModels.Count, ($imgModels -join '、')) -ForegroundColor Green
+    }
+    Write-Host ("[1] 启动全能工作台（推荐 · 网页内一键切换已检测到的 {0} 款对话模型{1}）" -f $ModelCatalog.Count, $(if ($sdReady) { " + $($imgModels.Count) 款生图模型" } else { ' + 极简 UI' })) -ForegroundColor Cyan
     for ($i=0; $i -lt $ModelCatalog.Count; $i++) {
         Write-Host ('[{0}] 直启 {1} ({2})' -f ($i+2),$Names[$i],$ModelCatalog[$i].Label)
     }
@@ -406,7 +448,8 @@ while ($true) {
     $port = Get-FreePort 8080
     $url = "http://127.0.0.1:$port"
     while ($true) {
-        $server = $preset = $null
+        $server = $preset = $sdBridge = $null
+        $sdPort = 0
         try {
             $timer = [Diagnostics.Stopwatch]::StartNew()
             if ($router) {
@@ -417,8 +460,29 @@ while ($true) {
                 $server = Start-LocalServer $name $mode $port $contextSize
                 Wait-LocalServer $server $url $timer
             }
-            Write-Host "网页：$url   OpenAI API：$url/v1   按 Ctrl+C 停止服务"
-            try { Start-Process $url } catch { Write-Warning '请手动打开上面的网址。' }
+            $openUrl = $url
+            if ([IO.File]::Exists((Get-SdCliPath)) -and [IO.File]::Exists((Get-SdBridgeScript)) -and (Get-DiscoveredImageModelNames).Count -gt 0) {
+                try {
+                    $sdPort = Get-FreePort ($port + 1)
+                    $sdBridge = Start-SdBridge $sdPort $port
+                    if ($sdBridge) {
+                        $sdTimer = [Diagnostics.Stopwatch]::StartNew()
+                        Wait-LocalServer $sdBridge "http://127.0.0.1:$sdPort" $sdTimer '/api/sd/status'
+                        $openUrl = "$url/?sd=$sdPort"
+                    }
+                } catch {
+                    Write-Warning ("生图服务启动失败（不影响对话模型使用）：{0}" -f $_.Exception.Message)
+                    try { Stop-LocalServer $sdBridge } catch {}
+                    $sdBridge = $null
+                    $sdPort = 0
+                }
+            }
+            if ($sdPort -gt 0) {
+                Write-Host "网页：$openUrl   OpenAI API：$url/v1   生图 API：http://127.0.0.1:$sdPort   按 Ctrl+C 停止服务"
+            } else {
+                Write-Host "网页：$url   OpenAI API：$url/v1   按 Ctrl+C 停止服务"
+            }
+            try { Start-Process $openUrl } catch { Write-Warning '请手动打开上面的网址。' }
             while (!$server.WaitForExit(300)) { Start-Sleep -Milliseconds 50 }
             if ($server.ExitCode -ne 0) { throw "服务异常退出，退出码 $($server.ExitCode)" }
             break
@@ -429,6 +493,7 @@ while ($true) {
             $mode = 'cpu'
             $label = '选择'
         } finally {
+            try { Stop-LocalServer $sdBridge } catch {}
             try { Stop-LocalServer $server }
             finally { if ($preset) { Remove-Item -LiteralPath $preset -ErrorAction SilentlyContinue } }
         }

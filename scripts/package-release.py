@@ -31,12 +31,14 @@ SCRIPT_FILES = [
     "scripts/launch.ps1",
     "scripts/benchmark.ps1",
     "scripts/install-engine.ps1",
+    "scripts/sd-bridge.ps1",
 ]
 
 INCLUDE_DIRS = [
     "webui",
     "bin/cpu",
     "bin/vulkan",
+    "bin/sd",
 ]
 
 SKIP_EXTENSIONS = {".gguf", ".safetensors", ".sft", ".pyc"}
@@ -64,6 +66,10 @@ def collect_entries(repo_root: Path) -> list[tuple[Path, str]]:
     if models_gitkeep.is_file():
         entries.append((models_gitkeep, "models/.gitkeep"))
 
+    image_models_gitkeep = repo_root / "image_models" / ".gitkeep"
+    if image_models_gitkeep.is_file():
+        entries.append((image_models_gitkeep, "image_models/.gitkeep"))
+
     for rel_dir in INCLUDE_DIRS:
         base = repo_root / rel_dir
         if not base.is_dir():
@@ -77,9 +83,9 @@ def collect_entries(repo_root: Path) -> list[tuple[Path, str]]:
                 arcname = src.relative_to(repo_root).as_posix()
                 entries.append((src, arcname))
 
-    # Sanity checks: ensure both CPU & Vulkan llama-server binaries are bundled
+    # Sanity checks: ensure CPU/Vulkan llama-server and stable-diffusion.cpp binaries are bundled
     arcnames = {a for _, a in entries}
-    for required_bin in ("bin/cpu/llama-server.exe", "bin/vulkan/llama-server.exe"):
+    for required_bin in ("bin/cpu/llama-server.exe", "bin/vulkan/llama-server.exe", "bin/sd/sd-cli.exe"):
         if required_bin not in arcnames:
             raise RuntimeError(
                 f"Engine binary missing ({required_bin}). Run scripts/install-engine.ps1 first."

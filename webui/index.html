@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PLUGMIND. — Plug in. Think anywhere.</title>
   <link rel="stylesheet" href="vendor/katex/katex.min.css" />
-  <link rel="stylesheet" href="styles.css?v=5.5" />
+  <link rel="stylesheet" href="styles.css?v=5.7" />
 </head>
 <body>
   <!-- Subtle Offline Analog Paper Grain (SVG Data URI, zero network) -->
@@ -78,6 +78,7 @@
               <span class="trigger-index" id="activeModelIndex">00</span>
               <span class="trigger-name" id="activeModelName">CONNECTING...</span>
               <span class="vision-stamp hidden" id="activeVisionBadge">VISION</span>
+              <span class="image-stamp hidden" id="imageStamp"></span>
               <svg class="trigger-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6">
                 <path d="M2.5 4.5L6 8l3.5-3.5"/>
               </svg>
@@ -145,6 +146,7 @@
                   <span>01 — VISION</span>
                   <span>02 — CODE</span>
                   <span>03 — DOC</span>
+                  <span id="posterCoordImage" class="hidden">04 — IMAGE</span>
                 </div>
               </div>
             </div>
@@ -187,6 +189,12 @@
                 </div>
                 <div class="card-title">精准中英互译</div>
                 <div class="card-desc">调用 Qwen3-30B-A3B，直出准确不啰嗦</div>
+                <div class="card-bar"></div>
+              </button>
+              <button type="button" id="imageStudioStarterCard" class="index-card index-card-wide hidden" data-starter-prompt="设计一张瑞士现代主义音乐节海报，标题为“声场”，副标题 SOUND FIELD，米白纸张上排列朱红色同心圆，黑色粗体字沿左侧网格对齐，大面积留白。">
+                <div class="index-card-top"><span class="card-num">05</span><span class="card-tag">IMAGE STUDIO // LOCAL</span></div>
+                <div class="card-title">设计一张中文音乐节海报</div>
+                <div class="card-desc">从文字生成画面，或添加参考图继续创作</div>
                 <div class="card-bar"></div>
               </button>
             </div>
@@ -234,6 +242,10 @@
               </button>
 
               <!-- Braun / Swiss Hardware-Grade Thinking Intensity Stepper -->
+              <div class="img-controls hidden" id="imgControls">
+                <div class="effort-box"><span class="effort-caption">SIZE</span><div class="effort-track" id="imageSize" role="group" aria-label="画面尺寸"></div></div>
+                <div class="effort-box"><span class="effort-caption">STEP</span><div class="effort-track" id="imageSteps" role="group" aria-label="采样步数"></div></div>
+              </div>
               <div class="effort-box" id="effortControl" role="radiogroup" aria-label="思考强度" title="选择深度思考强度（关闭=直出，低=512，中=2048，高=不限）">
                 <span class="effort-caption">THINK</span>
                 <div class="effort-track" id="effortSegmented">
@@ -323,6 +335,6 @@
   </div>
 
   <script src="vendor/katex/katex.min.js"></script>
-  <script src="app.js?v=5.5"></script>
+  <script src="app.js?v=5.7"></script>
 </body>
 </html>

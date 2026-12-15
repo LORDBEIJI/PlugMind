@@ -51,12 +51,14 @@
 
   const state = {
     models: [],
+    imageModels: [], sdInfo: null,
     isRouterMode: false,
     activeModelId: '',
     chats: [],
     activeChatId: '',
     attachments: [],
     settings: {
+      imageSize: '768x768', imageSteps: 4,
       systemPrompt: DEFAULT_SYSTEM_PROMPT,
       autoSampling: true,
       temperature: 0.6,
@@ -243,6 +245,8 @@
           if (EFFORT_CONFIG[parsed.settings.thinkingEffort]) {
             state.settings.thinkingEffort = parsed.settings.thinkingEffort;
           }
+          if (Object.hasOwn(imageSizes, parsed.settings.imageSize)) state.settings.imageSize = parsed.settings.imageSize;
+          if ([4,8,20].includes(parsed.settings.imageSteps)) state.settings.imageSteps = parsed.settings.imageSteps;
           if (parsed.settings.theme === 'ink' || parsed.settings.theme === 'paper') {
             state.settings.theme = parsed.settings.theme;
           }
@@ -298,6 +302,10 @@
       c.id = uid();
       for (const m of c.messages) {
         if (!['user','assistant'].includes(m.role) || typeof m.content !== 'string' ||
+            (m.kind != null && typeof m.kind !== 'string') ||
+            (m.imageDataUrl != null && m.imageDataUrl !== '' && !validImage(m.imageDataUrl)) ||
+            (m.imageMeta != null && (typeof m.imageMeta !== 'object' || Array.isArray(m.imageMeta) ||
+              ['width','height','steps','seed'].some(k => m.imageMeta[k] != null && !Number.isFinite(m.imageMeta[k])))) ||
             [m.fullPromptText,m.reasoning,m.displayText,m.model,m.metrics,m.notice,m.effort].some(v => v != null && typeof v !== 'string') ||
             (m.images && !m.images.every(src => typeof src === 'string' && /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(src))) ||
             (m.files && !m.files.every(f => typeof f.name === 'string' && (f.content == null || typeof f.content === 'string')))) throw Error();
@@ -354,6 +362,200 @@
   }
 
   // Router & Model Index
+  const imageSizes = {'512x512':'512','768x768':'768','1024x1024':'1024','768x1024':'3:4','1024x768':'4:3'};
+  const imageModel = id => state.imageModels.find(m => m.id === id);
+  const isImageModelId = id => !!imageModel(id);
+  const editor = () => state.imageModels.find(m => m.supportsEdit);
+  const validImage = src => typeof src === 'string' && /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(src);
+  const textPlaceholder = el.promptInput.placeholder;
+  const sdBase = (() => {
+    const valid = p => /^\d+$/.test(p) && +p >= 1 && +p <= 65535;
+    let port = new URLSearchParams(location.search).get('sd');
+    try {
+      if (valid(port)) sessionStorage.setItem('plugmind_sd_port', port);
+      else port = sessionStorage.getItem('plugmind_sd_port');
+    } catch {}
+    return 'http://127.0.0.1:' + (valid(port) ? +port : Number(location.port || 8080) + 1);
+  })();
+  const sdUrl = path => sdBase + '/api/sd/' + path;
+  let statusRevision = 0, activeSdJobId = '', generatingImage = false;
+
+  async function fetchImageStatus() {
+    const revision = ++statusRevision;
+    let info = null;
+    try {
+      const res = await fetch(sdUrl('status'), {cache:'no-store', signal:AbortSignal.timeout(1500)});
+      const data = await res.json();
+      if (res.ok && data.ok && Array.isArray(data.models)) info = data;
+    } catch {}
+    if (revision !== statusRevision || generatingImage) return;
+    const hadEditor = !!editor();
+    state.sdInfo = info;
+    state.imageModels = (info?.models || []).sort((a,b) => a.order - b.order);
+    if (hadEditor !== !!editor()) renderMessages(false);
+    renderModelUI();
+  }
+
+  async function refreshModels() {
+    await Promise.all([fetchImageStatus(), fetchModels()]);
+    if (state.phase !== 'idle' || isImageModelId(state.activeModelId) ||
+        state.models.some(m => m.id === state.activeModelId)) return;
+    const fallback = state.models.find(m => m.status?.value === 'loaded') ||
+      state.models.find(m => m.id === 'Qwen3.5-4B') ||
+      state.models.find(m => m.id === 'Qwen3.5-2B') || state.models[0] || state.imageModels[0];
+    if (fallback) selectModel(fallback.id, false);
+  }
+
+  function renderStudio(img) {
+    const available = !!state.imageModels.length;
+    for (const id of ['posterCoordImage','imageStudioStarterCard']) $(id).classList.toggle('hidden', !available);
+    $('imageStudioStarterCard').dataset.starterModel = (imageModel('Z-Image-Turbo') || editor() || state.imageModels[0])?.id || '';
+    $('composerCard').classList.toggle('studio', !!img);
+    for (const id of ['uploadDocBtn','ctxMeter']) $(id).classList.toggle('hidden', !!img);
+    $('imageStamp').classList.toggle('hidden', !img);
+    $('imageStamp').textContent = img?.supportsEdit ? 'IMAGE · EDIT' : 'IMAGE';
+    el.uploadImageBtn.classList.toggle('hidden', !!img && !editor());
+    el.uploadImageBtn.querySelector('span').textContent = img ? '参考图' : '图片';
+    el.sendBtn.title = el.sendBtn.querySelector('span').textContent = img ? '生成' : '发送';
+    el.promptInput.placeholder = !img ? textPlaceholder : img.supportsEdit
+      ? '描述画面，或添加参考图并说明要修改的部分…' : '描述画面，使用引号指定海报中的中文或英文标题…';
+    $('imgControls').classList.toggle('hidden', !img);
+    if (!img) return;
+    const steps = img.stepOptions || [4,8];
+    if (!steps.includes(state.settings.imageSteps)) state.settings.imageSteps = img.defaultSteps;
+    for (const [key, options] of [['imageSize',Object.entries(imageSizes)],['imageSteps',steps.map(n => [n,n+' 步'])]]) {
+      const track = $(key);
+      if (track.dataset.options !== JSON.stringify(options)) {
+        track.dataset.options = JSON.stringify(options);
+        track.replaceChildren();
+        for (const [value,label] of options) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'effort-seg';
+          btn.textContent = label;
+          btn.onclick = () => {
+            state.settings[key] = value;
+            renderStudio(imageModel(state.activeModelId));
+            saveState();
+          };
+          track.append(btn);
+        }
+      }
+      options.forEach(([value],i) => {
+        const selected = state.settings[key] === value;
+        track.children[i].classList.toggle('active', selected);
+        track.children[i].setAttribute('aria-pressed', selected);
+      });
+    }
+  }
+
+  function imageBody(m) {
+    if (!m.streaming) return m.imageDataUrl
+      ? `<div class="img-plate"><img class="generated-img" src="${escapeHtml(m.imageDataUrl)}" alt="${escapeHtml(m.model)} · 本地生成图像"></div>`
+      : escapeHtml(m.notice || '生成已中断');
+    const p = m.imageProgress, meta = m.imageMeta;
+    return `<div class="img-stage-card">
+      <div class="img-readout"><strong>IMAGE STUDIO // ${escapeHtml(p.stageText)}</strong><span>${(p.elapsedMs/1000).toFixed(1)}s</span></div>
+      <div class="prefill-track"><div class="prefill-fill" style="width:${Number(p.progress)}%"></div></div>
+      <div>${escapeHtml(m.model)} · ${meta.width}×${meta.height} · ${meta.steps} STEPS</div></div>`;
+  }
+
+  async function sdRequest(path, options) {
+    const res = await fetch(sdUrl(path), {cache:'no-store', ...options});
+    const data = await res.json();
+    if (!res.ok) throw Error(data.error || 'HTTP ' + res.status);
+    return data;
+  }
+
+  function cancelImage(jobId) {
+    fetch(sdUrl('jobs/' + encodeURIComponent(jobId) + '/cancel'), {method:'POST'}).catch(() => {});
+  }
+
+  async function generateImage(chat, model, previous, input) {
+    const user = previous ? chat.messages.findLast(m => m.role === 'user') : {
+      role:'user', content:input, images:state.attachments.filter(a => a.type === 'image').map(a => a.dataUrl)
+    };
+    if (!user?.content.trim()) return showToast('IMAGE // 请输入画面描述');
+    if (!previous && state.attachments.some(a => a.type === 'doc')) return showToast('IMAGE // 请先移除文档');
+    const refImages = user.images || [];
+    if (refImages.length && !model.supportsEdit) return showToast('EDIT // 请切换到支持参考图的模型');
+    const [width,height] = state.settings.imageSize.split('x').map(Number);
+    const steps = state.settings.imageSteps;
+    const m = {role:'assistant', kind:'image', model:model.id, content:'', streaming:true, imageDataUrl:'',
+      imageMeta:{width,height,steps,seed:null,isEdit:!!refImages.length,backend:state.sdInfo.backend},
+      imageProgress:{stage:'queued',stageText:'准备运行环境…',step:0,totalSteps:steps,progress:2,elapsedMs:0}, metrics:''};
+    const {id,signal} = begin(chat.id);
+    generatingImage = true;
+    document.querySelector('.tele-label').textContent = 'SD';
+    autoScrollPinned = true;
+    try {
+      if (previous) chat.messages.pop();
+      else {
+        if (!chat.messages.length && !chat.renamed) chat.title = input.slice(0,26);
+        chat.messages.push(user);
+        el.promptInput.value = '';
+        state.attachments = [];
+        renderAttachments();
+        autoResizeInput();
+      }
+      const idx = chat.messages.push(m) - 1;
+      renderChatList();
+      renderMessages();
+      renderModelUI();
+      el.telemetryText.textContent = 'IMG 2%';
+      if (state.isRouterMode) for (const llm of state.models.filter(x => x.status?.value === 'loaded')) {
+        try {
+          const res = await fetch('/models/unload',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({model:llm.id})});
+          if (res.ok) llm.status.value = 'unloaded';
+        } catch {}
+        signal.throwIfAborted();
+      }
+      renderModelUI();
+      // Keep the acknowledgement alive so Stop during submission can cancel the assigned job.
+      const {jobId} = await sdRequest('generate',{method:'POST',signal:AbortSignal.timeout(30000),
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({model:model.id,prompt:user.content,width,height,steps,seed:-1,refImages})});
+      if (!jobId) throw Error('无任务编号');
+      activeSdJobId = jobId;
+      if (signal.aborted) cancelImage(jobId);
+      while (true) {
+        signal.throwIfAborted();
+        const job = await sdRequest('jobs/' + encodeURIComponent(jobId),{signal});
+        signal.throwIfAborted();
+        const {stage,stageText,step,totalSteps,progress,elapsedMs,seed} = job;
+        m.imageProgress = {stage,stageText,step,totalSteps,progress,elapsedMs};
+        if (job.state === 'done') {
+          if (!validImage(job.imageDataUrl)) throw Error('图像数据无效');
+          m.imageDataUrl = job.imageDataUrl;
+          Object.assign(m.imageMeta,{seed,width:job.width,height:job.height,steps:job.steps});
+          const time = (elapsedMs/1000).toFixed(1)+'s';
+          m.metrics = `${job.width}×${job.height} // ${job.steps} STEPS // SEED ${seed} // ${time}`;
+          el.telemetryText.textContent = time;
+          break;
+        }
+        if (job.state === 'error' || job.state === 'cancelled') throw Error(job.error || stageText);
+        el.telemetryText.textContent = 'IMG ' + Math.round(progress) + '%';
+        if (state.activeChatId === chat.id) {
+          const body = el.messages.querySelector(`.turn-block[data-index="${idx}"] .md-content`);
+          if (body) body.innerHTML = imageBody(m);
+          if (autoScrollPinned) scrollToBottomNow();
+        }
+        await new Promise(resolve => setTimeout(resolve, 400));
+      }
+    } catch (err) {
+      m.isError = true;
+      m.notice = signal.aborted ? '已中断生成' : 'IMAGE // ' + err.message;
+      el.telemetryText.textContent = 'READY';
+    } finally {
+      m.streaming = generatingImage = false;
+      activeSdJobId = '';
+      release(id);
+      saveState();
+      if (state.activeChatId === chat.id) renderMessages(autoScrollPinned);
+      renderModelUI();
+      refreshModels();
+    }
+  }
+
   async function fetchModels(signal) {
     try {
       const res = await fetch('/v1/models', { cache: 'no-store', signal });
@@ -369,18 +571,11 @@
       state.models = list;
       state.isRouterMode = list.some((m) => m.status && typeof m.status.value === 'string');
 
-      const loaded = list.find((m) => m.status?.value === 'loaded');
-      if (state.phase === 'idle' && (!state.activeModelId || !list.some((m) => m.id === state.activeModelId))) {
-        if (loaded) state.activeModelId = loaded.id;
-        else if (list.some((m) => m.id === 'Qwen3.5-4B')) state.activeModelId = 'Qwen3.5-4B';
-        else if (list.some((m) => m.id === 'Qwen3.5-2B')) state.activeModelId = 'Qwen3.5-2B';
-        else if (list[0]) state.activeModelId = list[0].id;
-      }
-
       renderModelUI();
       return list;
     } catch (_) {
       if (signal?.aborted) return [];
+      if (isImageModelId(state.activeModelId)) return [];
       el.activeModelName.textContent = 'OFFLINE / UNCONNECTED';
       el.activeStatusDot.className = 'state-led';
       return [];
@@ -389,40 +584,54 @@
 
   function renderModelUI() {
     updateContext();
-    const active = getActiveModel();
+    const img = imageModel(state.activeModelId);
+    renderStudio(img);
+    const all = state.models.concat(state.imageModels);
+    const active = img || getActiveModel();
     if (!active) {
       el.activeModelIndex.textContent = '--';
       el.activeModelName.textContent = 'NO MODELS';
       el.activeStatusDot.className = 'state-led';
       el.activeVisionBadge.classList.add('hidden');
+      if (!all.length) el.modelMenuList.replaceChildren();
       return;
     }
 
-    const activeIdx = state.models.findIndex((m) => m.id === active.id);
+    const activeIdx = all.indexOf(active);
     el.activeModelIndex.textContent = pad2(activeIdx + 1);
     el.activeModelName.textContent = active.id;
 
-    const st = state.isRouterMode ? active.status?.value || 'unloaded' : 'loaded';
+    const imageBusy = generatingImage || Boolean(state.sdInfo?.busy);
+    const activeImageRunning = Boolean(img && imageBusy);
+    const st = img ? (activeImageRunning ? 'loading' : 'unloaded') : state.isRouterMode ? active.status?.value || 'unloaded' : 'loaded';
     el.activeStatusDot.className = 'state-led' + (st === 'loaded' ? ' loaded' : st === 'loading' ? ' loading' : '');
 
-    const hasVision = modelSupportsVision(active);
+    const hasVision = !img && modelSupportsVision(active);
     el.activeVisionBadge.classList.toggle('hidden', !hasVision);
     el.uploadImageBtn.classList.toggle('vision-ready', hasVision);
 
-    const canThink = modelSupportsThinking(active.id);
+    const canThink = !img && modelSupportsThinking(active.id);
     el.effortControl.classList.toggle('hidden', !canThink);
 
     el.routerModeHint.textContent = state.isRouterMode
       ? `${pad2(state.models.length)} MODELS · AUTO UNLOAD`
       : 'SINGLE MODEL MODE';
+    if (state.imageModels.length) el.routerModeHint.textContent += ' · ' + state.imageModels.length + ' IMAGE';
     el.unloadAllBtn.classList.toggle('hidden', !state.isRouterMode);
 
+    const sdBackendTag = state.sdInfo?.backend === 'vulkan' ? 'VULKAN' : 'CPU';
     el.modelMenuList.innerHTML = '';
-    state.models.forEach((m, idx) => {
-      const cat = MODEL_CATALOG[m.id] || { tag: 'LOCAL GGUF', size: '', desc: '本地离线模型' };
-      const mStatus = state.isRouterMode ? m.status?.value || 'unloaded' : 'loaded';
-      const vision = modelSupportsVision(m);
-      const statusText = mStatus === 'loaded' ? 'LOADED' : mStatus === 'loading' ? 'LOADING' : 'STANDBY';
+    all.forEach((m, idx) => {
+      const image = idx >= state.models.length;
+      if (state.imageModels.length && (idx === 0 || idx === state.models.length)) {
+        if (!idx) el.modelMenuList.insertAdjacentHTML('beforeend','<div class="sheet-section">TEXT &amp; VISION // 对话与识图</div>');
+        if (image) el.modelMenuList.insertAdjacentHTML('beforeend','<div class="sheet-section">IMAGE STUDIO // 本地生图</div>');
+      }
+      const cat = image ? m : MODEL_CATALOG[m.id] || { tag:'LOCAL GGUF', size:'', desc:'本地离线模型' };
+      const imgRunning = image && imageBusy && m.id === state.activeModelId;
+      const mStatus = image ? (imgRunning ? 'loading' : 'unloaded') : state.isRouterMode ? m.status?.value || 'unloaded' : 'loaded';
+      const vision = !image && modelSupportsVision(m);
+      const statusText = image ? (imgRunning ? 'RUNNING' : 'STANDBY') : mStatus === 'loaded' ? 'LOADED' : mStatus === 'loading' ? 'LOADING' : 'STANDBY';
 
       const row = document.createElement('button');
       row.type = 'button';
@@ -435,6 +644,7 @@
             ${cat.tag ? `<span class="spec-chip">${escapeHtml(cat.tag)}</span>` : ''}
             ${vision ? '<span class="vision-stamp">VISION</span>' : ''}
             ${cat.size ? `<span class="spec-chip">${escapeHtml(cat.size)}</span>` : ''}
+            ${image ? `<span class="spec-chip">${sdBackendTag}</span>` : ''}
           </div>
           <div class="model-row-desc">${escapeHtml(cat.desc)}</div>
         </div>
@@ -471,6 +681,7 @@
   function stop() {
     if (!state.abortController) return;
     state.phase = 'stopping';
+    if (activeSdJobId) cancelImage(activeSdJobId);
     state.abortController.abort();
   }
 
@@ -489,9 +700,12 @@
     if (busy()) return;
     closeModelMenu();
     state.activeModelId = modelId;
+    const img = imageModel(modelId);
+    if (img) state.settings.imageSteps = img.defaultSteps;
     saveState();
     renderModelUI();
 
+    if (img) return;
     if (!state.isRouterMode || !triggerLoad) return;
 
     const target = state.models.find((m) => m.id === modelId);
@@ -921,6 +1135,16 @@
   }
 
   function buildAssistantContentHtml(m, idx, isLast) {
+    if (m.kind === 'image') {
+      const action = (cls,label) => `<button type="button" class="turn-action-btn ${cls}">${label}</button>`;
+      return `<div class="md-content">${imageBody(m)}</div>
+        <div class="turn-foot"><span class="turn-metrics">${escapeHtml(m.metrics || '')}</span>
+        <div class="turn-actions">
+          ${m.imageDataUrl ? action('download-image','DOWNLOAD') : ''}
+          ${m.imageDataUrl && editor() ? action('edit-ref','EDIT REF') : ''}
+          ${isLast && !m.streaming ? action('regen-btn','RETRY') : ''}
+        </div></div>`;
+    }
     const { reasoning, content, thinkSummary, bodyHtml, metricsText, showRetry } = buildAssistantParts(m, isLast);
     const thinkHtml = reasoning
       ? `<details class="think-box" ${m.streaming && !content ? 'open' : ''}><summary>${escapeHtml(thinkSummary)}</summary><div class="think-content">${escapeHtml(reasoning)}</div></details>`
@@ -1341,6 +1565,7 @@
     let addedImage = false, scanned = 0;
     for (const file of files) {
       try {
+        if (isImageModelId(state.activeModelId) && !file.type.startsWith('image/')) throw Error('生图仅支持图片附件');
         if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
           const attachments = await readPdf(file);
           state.attachments.push(...attachments);
@@ -1371,6 +1596,14 @@
     renderAttachments();
 
     if (addedImage && state.phase === 'idle') {
+      const img = imageModel(state.activeModelId);
+      if (img) {
+        if (!img.supportsEdit && editor()) {
+          selectModel(editor().id);
+          showToast(`EDIT // 已自动切换至 ${editor().id} 以支持参考图编辑`);
+        }
+        return;
+      }
       const active = getActiveModel();
       if (!modelSupportsVision(active)) {
         const visionModel =
@@ -1440,6 +1673,7 @@
     for (const m of chat.messages) {
       if (m.isError || (m.role === 'assistant' && /^请求失败：/.test(m.content))) continue;
       if (m.role === 'assistant') {
+        if (m.kind === 'image') { apiMsgs.push({role:'assistant',content:'[已由本地生图模型生成图像]'}); continue; }
         const { content } = splitThinkTags(m.content.replace(/\**\(已中断生成\)\**/g,'').trim(), '');
         if (content) apiMsgs.push({ role: 'assistant', content });
       } else if (m.role === 'user') {
@@ -1467,18 +1701,26 @@
     if (busy()) return;
     const chat = getActiveChat();
     const targetChatId = chat.id;
-    const modelId = state.activeModelId;
-    if (!modelId) { fetchModels(); return showToast('ERROR // 未检测到可用模型，请稍后重试'); }
+    const previous = regenerate ? chat.messages.at(-1) : null;
+    if (regenerate && previous?.role !== 'assistant') return;
+    const modelId = previous?.kind === 'image' ? previous.model : state.activeModelId;
+    if (!modelId) { refreshModels(); return showToast('ERROR // 未检测到可用模型，请稍后重试'); }
     if (pendingFiles) return showToast('DOC // 正在读取附件，请稍候');
     const rawInput = el.promptInput.value.trim();
     if (!regenerate && !rawInput && !state.attachments.length) return;
+    if (previous?.kind === 'image' && !isImageModelId(modelId)) return showToast('IMAGE // 原生图模型不可用');
+    if (isImageModelId(modelId)) {
+      if (previous && previous.kind !== 'image') return showToast('请选择对话模型后重试');
+      if (state.activeModelId !== modelId) selectModel(modelId);
+      return generateImage(chat, imageModel(modelId), previous, rawInput);
+    }
     const settings = {...state.settings};
     const canThink = modelSupportsThinking(modelId);
     const effortKey = canThink ? settings.thinkingEffort : 'off';
     const effortCfg = EFFORT_CONFIG[effortKey];
     const vision = modelSupportsVision(getActiveModel());
-    const previous = regenerate ? chat.messages.at(-1) : null;
-    if (regenerate && previous?.role !== 'assistant') return;
+
+
     const draft = state.attachments.slice();
     const input = el.promptInput.value;
     const turn = regenerate ? chat.messages.findLast(m => m.role === 'user') :
@@ -1547,6 +1789,7 @@
         if (state.activeChatId === targetChatId) renderMessages(autoScrollPinned);
       }
       if (!regenerate) accept();
+      document.querySelector('.tele-label').textContent = 'TPS';
       el.telemetryText.textContent = 'READ...';
 
       const tStart = performance.now();
@@ -1757,6 +2000,10 @@
     const md = chat.messages
       .map((m) => {
         if (m.role === 'user') return `## USER\n\n${m.displayText ?? m.content}\n`;
+        if (m.kind === 'image') {
+          const meta = m.imageMeta || {};
+          return m.imageDataUrl ? `[Generated Image: ${m.model} · ${meta.width}×${meta.height} · SEED ${meta.seed}]` : '[Image generation interrupted]';
+        }
         const { content } = splitThinkTags(m.content, '');
         return `## ${m.model || 'AI'}\n\n${content}\n`;
       })
@@ -1809,7 +2056,7 @@
       const willOpen = el.modelMenu.classList.contains('hidden');
       el.modelMenu.classList.toggle('hidden', !willOpen);
       el.modelTrigger.classList.toggle('open', willOpen);
-      if (willOpen) fetchModels();
+      if (willOpen) refreshModels();
     });
     document.addEventListener('click', (e) => {
       if (!el.modelSwitcher.contains(e.target)) closeModelMenu();
@@ -1821,7 +2068,7 @@
         el.lightboxModal.classList.add('hidden');
       }
     });
-    el.refreshModelsBtn.addEventListener('click', () => fetchModels().then(() => showToast('INDEX // 已刷新模型列表')));
+    el.refreshModelsBtn.addEventListener('click', () => refreshModels().then(() => showToast('INDEX // 已刷新模型列表')));
     el.unloadAllBtn.addEventListener('click', unloadAllModels);
 
     // Thinking intensity stepper
@@ -1844,7 +2091,7 @@
       autoResizeInput();
       el.promptInput.focus();
       const rec = card.dataset.starterModel;
-      if (rec && state.models.some((m) => m.id === rec) && state.activeModelId !== rec) {
+      if (rec && (isImageModelId(rec) || state.models.some(m => m.id === rec)) && state.activeModelId !== rec) {
         selectModel(rec, true);
       }
     });
@@ -1972,6 +2219,24 @@
         });
         return;
       }
+      const imageAction = e.target.closest('.download-image, .edit-ref');
+      if (imageAction) {
+        const m = getActiveChat().messages[imageAction.closest('.turn-block').dataset.index];
+        const name = `PlugMind-${m.model}-${m.imageMeta?.seed || Date.now()}.png`;
+        if (imageAction.matches('.download-image')) {
+          const link = document.createElement('a');
+          link.download = name;
+          link.href = m.imageDataUrl;
+          link.click();
+        } else if (editor() && !busy()) {
+          selectModel(editor().id);
+          state.attachments.push({type:'image',name,dataUrl:m.imageDataUrl});
+          renderAttachments();
+          el.promptInput.focus();
+          showToast('EDIT // 已添加参考图');
+        }
+        return;
+      }
       const copyMsg = e.target.closest('.copy-msg-btn');
       if (copyMsg) {
         const idx = Number(copyMsg.closest('.turn-block')?.dataset.index);
@@ -2011,7 +2276,7 @@
         sendMessage(true);
         return;
       }
-      const img = e.target.closest('.msg-images img');
+      const img = e.target.closest('.msg-images img, .generated-img');
       if (img) {
         el.lightboxImg.src = img.src;
         el.lightboxModal.classList.remove('hidden');
@@ -2085,12 +2350,13 @@
     await loadState();
     saveState();
     collapseMobile();
+    matchMedia('(max-width:860px)').addEventListener('change', collapseMobile);
     bindEvents();
     renderChatList();
     renderMessages();
-    fetchModels();
+    await refreshModels();
     setInterval(() => {
-      if (state.phase === 'idle') fetchModels();
+      if (state.phase === 'idle') refreshModels();
     }, 8000);
   }
   init();

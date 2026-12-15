@@ -2,13 +2,19 @@
 models/*.gguf
 models/*.bin
 models/*.safetensors
+image_models/*.gguf
+image_models/*.safetensors
+image_models/*.sft
+image_models/*.bin
 
-# Ignore compiled llama.cpp binaries (bundled in GitHub Releases or installed via scripts/install-engine.ps1)
+# Ignore compiled llama.cpp & stable-diffusion.cpp binaries (bundled in GitHub Releases or installed via scripts/install-engine.ps1)
 bin/cpu/
 bin/vulkan/
+bin/sd/
 bin/*.exe
 bin/*.dll
 bin/*.zip
+dist/
 
 # OS & temporary runtime files
 .DS_Store

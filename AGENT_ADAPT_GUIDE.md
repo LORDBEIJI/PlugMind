@@ -161,7 +161,7 @@ Write-Host ("USB_SeqRead_MBps={0:N1}" -f (($read/1MB)/$sw.Elapsed.TotalSeconds))
 1. **静态与便携性门禁**：
    ```powershell
    # PS 5.1 语法 + UTF-8 BOM + BAT 纯 ASCII + JS 语法 + 零硬编码盘符 + 零 Emoji
-   foreach ($f in @('.\scripts\launch.ps1','.\scripts\benchmark.ps1')) {
+   foreach ($f in @('.\scripts\launch.ps1','.\scripts\benchmark.ps1','.\scripts\sd-bridge.ps1','.\scripts\install-engine.ps1')) {
      $e=$null; $t=$null; [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), [ref]$t, [ref]$e)
      $b=[IO.File]::ReadAllBytes((Resolve-Path $f)); $bom=($b[0]-eq 0xEF -and $b[1]-eq 0xBB -and $b[2]-eq 0xBF)
      if ($e.Count -gt 0 -or !$bom) { throw "PS Check Failed: $f" }
@@ -173,7 +173,25 @@ Write-Host ("USB_SeqRead_MBps={0:N1}" -f (($read/1MB)/$sw.Elapsed.TotalSeconds))
 3. **Router 端到端冒烟**：
    - 验证 `/v1/models` 返回所有适配模型、热切换自动释放旧模型、`THINK=低` 能返回 `reasoning_content` 且正文完整、数学公式（`$$...$$` / `$...$`）经本地 KaTeX 正常排版、流式输出上翻不回弹。
 4. **环境收尾**：
-   - 确认测试启动的临时 `llama-server.exe` 已全部终止，`$env:TEMP\localai-preset-*.ini` 已清理，`LocalAI` 根目录无多余测试残留文件。
+   - 确认测试启动的临时 `llama-server.exe`、`sd-cli.exe` 与 `sd-bridge.ps1` 已全部终止，`$env:TEMP\localai-preset-*.ini` 已清理，`PlugMind` 根目录无多余测试残留文件。
+
+---
+
+## 5. Image Studio（本地生图）跨设备适配规范
+
+当 `bin/sd/sd-cli.exe` 与 `image_models/` 存在时，`scripts/launch.ps1` 会自动拉起 `scripts/sd-bridge.ps1` 提供离线生图与参考图编辑：
+
+1. **后端反转原则（与 LLM 相反）**：
+   - 对话模型受限于内存带宽，在核显 UMA 上 CPU 往往快于 Vulkan；
+   - 生图扩散模型受限于算力，**无论核显还是独显，只要检测到 Vulkan GPU，生图都应默认优先走 Vulkan**（`--attn-type off,diffusion=flash`），仅在无 Vulkan 设备时回退 `--backend cpu -t <物理核数>`。
+2. **核显 UMA 的 `--vae-tiling` 阈值铁律**：
+   - 分辨率面积 `< 1024×1024`（如 `512×512`、`768×768`）：**关闭** `--vae-tiling`（实测 VAE 解码快约 2 倍）；
+   - 分辨率面积 `>= 1024×1024`：**自动开启** `--vae-tiling`，防止共享显存分配 `pinned memory` 失败导致 VAE 解码拖慢 5~6 倍。
+3. **内存互斥与零常驻**：
+   - `sd-bridge.ps1` 在拉起 `sd-cli.exe` 前会主动向 `llama-server` 的 `/models/unload` 卸载已加载的对话模型，并在 `sd-cli.exe` 退出后立即回收 100% 内存/显存。
+4. **独立目录与中文提示词**：
+   - 生图权重必须保存在 `image_models/`，不要与 `models/` 混放；提示词一律通过 UTF-8 无 BOM 的 `--prompt-file` 传入，避免 Windows 命令行引号/编码截断中文海报文字。
+   - 若在新设备更换独立显卡后端（如 NVIDIA CUDA 版 `stable-diffusion.cpp`），替换 `bin/sd/` 并验证 `.\bin\sd\sd-cli.exe --list-devices` 与 `GET /api/sd/status` 返回正常即可。
 
 ---
 
