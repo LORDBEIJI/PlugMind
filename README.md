@@ -1,93 +1,70 @@
-# LOCAL.AI — 便携离线多模型本地 AI 工作台
+# LOCAL.AI · 把你的 AI 装进 U 盘
 
-> **纯离线 · 零硬编码盘符 · 放入任意 GGUF 模型即插即用 · Swiss Modernist 离线 WebUI**
+在 Windows x64 电脑上，用自己的 GGUF 模型离线聊天、读文档、看截图。把工作台和模型放在同一个文件夹里，换台电脑也能直接启动。
 
-`LOCAL.AI` 是一套专为 **U 盘随身携带** 或 **本机离线部署** 打造的 Windows 本地大模型工作台。底层基于 `llama.cpp` Router 单模型驻留模式与 CPU/Vulkan 双后端自动适配，前端采用零构建、零外网 CDN 的 **Swiss Modernist Motion Design** 极简纸/墨双主题界面。
+[**下载 Windows 便携版**](https://github.com/LORDBEIJI/Local-ai-project/releases/latest/download/LocalAI-win64-portable.zip) · [快速开始](#快速开始) · [使用说明](使用说明.md) · [English](README.en.md)
 
----
+> 便携包已含 llama.cpp CPU / Vulkan 引擎和网页依赖，**不含模型**。只需准备一个兼容模型即可使用。
 
-## 核心特性
+![纸白主题下的星轨摄影问答和参数表](docs/paper.png)
 
-- **放入任意 `.gguf` 模型开箱即用**：自动扫描 `models/` 目录下的所有 `.gguf` 模型（并自动配对同前缀的 `*mmproj*.gguf` 视觉投影文件），同时为 `Qwen3.5-2B`、`Qwen3.5-4B`、`Qwen3-30B-A3B-Instruct-2507`、`Qwen3-Coder-30B-A3B-Instruct` 内置了实测调优参数。
-- **网页内一键热切换模型**：`llama-server` Router 模式最多同时驻留 1 款模型，切换时自动卸载旧模型释放内存，并支持一键 `UNLOAD RAM`。
-- **硬件自适应引擎调优**：
-  - 自动区分物理核（解码 `-t`）与逻辑批处理线程（预填充 `-tb`）；
-  - 独立显卡自动启用 Vulkan GPU 加速，核显（UMA）自动优选 CPU 推理；
-  - 内存充裕时自动使用原生 `f16` KV Cache 显著提速长上下文，低内存设备自动降级 `q8_0` 并隐藏超大模型防卡死；
-  - 默认 `-lm none -lzm off` 顺序全量载入内存，消除 U 盘随机缺页卡顿。
-- **100% 离线 Swiss Modernist 网页工作台**：
-  - 暖米白印刷纸（`PAPER`）与暗室碳黑（`INK`）双主题，100% 实色不透明浮层；
-  - 四档深度思考强度步进器 `THINK [ 关 | 低 | 中 | 高 ]`（基于 `reasoning_budget_tokens` 精确控预算 + 思考用时/字数统计）；
-  - **纯离线文档与视觉能力**：直接 `Ctrl+V` 粘贴截图识图、拖入 **`.pdf`**（离线文本提取，扫描版自动转图片识图）、**`.docx`**（纯前端提取正文与表格）、**UTF-8 / GB18030** 中文文本及各类源码；
-  - **纯离线排版与图表**：内置本地 **KaTeX 数学公式**、**Mermaid 流程图一键预览**、代码高亮、任务列表、嵌套列表与印刷级 `@media print` 另存 PDF；
-  - **流畅长文交互**：流式输出可随时上翻不回弹（`↓ 回到底部`）、跨会话隔离不串台、会话搜索与双击重命名、编辑历史提问重发、实时上下文估算与超限拦截、IndexedDB 持久化 + JSON 跨电脑导入导出。
-- **内置跨设备 AI Agent 调优协议（[AGENT_ADAPT_GUIDE.md](AGENT_ADAPT_GUIDE.md)）**：换到任意新电脑后，直接让当地 AI Agent 阅读该文档即可自动探测硬件、实测线程/KV 甜点值并完成全链路验收。
+<details>
+<summary>查看墨黑主题与模型切换菜单</summary>
 
----
+![墨黑主题下的模型选择菜单](docs/ink.png)
 
-## 快速开始（两种方式）
+</details>
 
-### 方式 A（推荐 · 真正离线开箱即用）
-1. 前往本仓库右侧 **[Releases](../../releases)** 下载最新的 **`LocalAI-win64-portable.zip`**（已内置 `bin/cpu` 与 `bin/vulkan` 双推理引擎）。
-2. 解压到 U 盘或本地任意目录（支持随时换盘符）。
-3. 将任意 `.gguf` 模型文件放入 `models/` 目录（若需识图，将对应的 `mmproj-*.gguf` 一并放入）。
-4. 双击 **`启动AI.bat`**，直接按回车启动全能工作台，浏览器会自动打开本机离线网页。
+截图使用实际网页和模拟接口，示例对话及速度数字仅用于展示界面。
 
-### 方式 B（开发者 `git clone`）
-```bash
+## 快速开始
+
+1. **解压便携包**到本机或 U 盘。电脑需允许运行本地程序和 Windows PowerShell 5.1。
+2. **下载一个模型**。初次使用可从 [Qwen3.5-2B 文件列表](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/tree/main) 选择 `Qwen3.5-2B-Q4_K_M.gguf`，直接放进 `models/`，保留文件名。
+3. **双击 `启动AI.bat`，按回车**。浏览器会打开本机工作台。首次提问需要等待模型载入。
+
+要识图，请从**同一模型仓库**下载 `mmproj-F16.gguf`，按下表改名后放进同一个目录并重启。只做文字问答可以跳过这一步。
+
+## 选择模型
+
+| 模型与下载 | 主文件 | 可选视觉投影文件 | 适合用途 |
+| --- | --- | --- | --- |
+| [Qwen3.5-2B](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/tree/main) | `Qwen3.5-2B-Q4_K_M.gguf` | `Qwen3.5-2B-mmproj-F16.gguf` | 日常问答、截图文字提取 |
+| [Qwen3.5-4B](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/tree/main) | `Qwen3.5-4B-Q4_K_M.gguf` | `Qwen3.5-4B-mmproj-F16.gguf` | 推理、表格与图像分析 |
+| Qwen3-30B-A3B-Instruct-2507 | `Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf` | — | 长文改写、翻译 |
+| Qwen3-Coder-30B-A3B-Instruct | `Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf` | — | 编程、调试 |
+
+启动器按文件名匹配这四套预设，也会扫描 `models/` 顶层的其他 GGUF 文件。能否加载取决于引擎版本、模型架构和可用内存。模型许可请查看各自的发布页。
+
+**内存参考**　工作台对上表四款预设的总内存筛选门槛依次为 4、6、20、20 GB。实际占用还受上下文长度、图像和其他程序影响。两款 30B 建议至少 24 GB 内存，单个模型文件约 17 GB，放入 U 盘前请确认支持大文件。
+
+## 在工作台里可以做什么
+
+- **切换模型**　左上角选择模型。Router 同时只保留一个模型，点击 `UNLOAD RAM` 可主动卸载。
+- **阅读资料**　拖入 PDF、DOCX、中文文本或源码。扫描件和粘贴的截图需要视觉模型，查看模型旁的 `VISION` 标记。
+- **整理结果**　支持 KaTeX 公式、Mermaid 流程图、代码高亮和表格。点击打印可另存为 PDF。
+- **调整性能**　启动菜单按 `M` 切换 CPU / Vulkan，按 `T` 测速。启动器会根据硬件调整线程数与 KV 缓存。详见[调优指南](AGENT_ADAPT_GUIDE.md)。
+
+## 换电脑时，聊天记录也会跟着走吗？
+
+聊天记录保存在当前浏览器的 IndexedDB 中，复制 U 盘不会自动带走记录。换电脑前在设置中导出全部会话为 JSON，到新电脑后再导入。导出文件可能包含私人内容，请妥善保管。
+
+如果打开工作台后看不到旧记录，先核对浏览器配置文件和地址栏端口。默认端口 8080 被占用时，启动器会另选端口，浏览器会把它当成另一个站点。
+
+## 从源码运行
+
+```powershell
 git clone https://github.com/LORDBEIJI/Local-ai-project.git
 cd Local-ai-project
-```
-1. 将任意 `.gguf` 模型放入 `models/` 目录。
-2. 双击 **`启动AI.bat`**——首次运行若检测到缺少 `bin/` 推理引擎，会提示一键自动下载官方 `llama.cpp` Windows x64（CPU + Vulkan）引擎；也可提前运行：
-   ```powershell
-   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-engine.ps1
-   ```
-
----
-
-## 推荐四模型全能组合（已内置实测调优参数）
-
-你也可以放入任何自己喜欢的 GGUF 模型（如 Llama / DeepSeek / Gemma / Qwen 系列），`launch.ps1` 会自动发现并加入网页切换列表。以下四款已内置专属采样与上下文预设：
-
-| 模型 ID | 推荐文件名（放入 `models/`） | 体积 | 擅长场景 |
-|---|---|---:|---|
-| `Qwen3.5-2B` | `Qwen3.5-2B-Q4_K_M.gguf` + `Qwen3.5-2B-mmproj-F16.gguf` | 1.2 + 0.6 GB | 秒开轻量问答、极速截图 OCR、低配电脑主力 |
-| `Qwen3.5-4B` | `Qwen3.5-4B-Q4_K_M.gguf` + `Qwen3.5-4B-mmproj-F16.gguf` | 2.6 + 0.6 GB | 高精度识图/表格提取、深度推理、64K 长文 |
-| `Qwen3-30B-A3B-Instruct-2507` | `Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf` | 17.3 GB MoE | 长文档润色改写、精准中英双向翻译（32K） |
-| `Qwen3-Coder-30B-A3B-Instruct` | `Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf` | 17.3 GB MoE | 代码编写、重构、排错调试（32K） |
-
----
-
-## 目录结构
-
-```text
-Local-ai-project/
-├── 启动AI.bat                 # 主启动入口（纯 ASCII，兼容任意 Windows 区域）
-├── 一键测速自检.bat            # 全模型速度与识图自检入口
-├── README.md                  # 项目简介与快速上手
-├── 使用说明.md                # 详细中文使用手册
-├── AGENT_ADAPT_GUIDE.md       # 跨设备 AI Agent 自适应调优协议
-├── scripts/
-│   ├── launch.ps1             # 核心启动器（自动发现 GGUF + 硬件自适应 + Router）
-│   ├── benchmark.ps1          # 自动化测速与识图验证脚本
-│   └── install-engine.ps1     # 一键下载官方 llama.cpp (CPU + Vulkan) 引擎
-├── webui/
-│   ├── index.html / styles.css / app.js
-│   └── vendor/                # 离线 KaTeX 0.19.1 + PDF.js 3.11.174 + Mermaid 12.4.1
-├── bin/                       # llama.cpp 引擎目录（Release 包内已附带）
-└── models/                    # 放置任意 .gguf 模型文件
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-engine.ps1
 ```
 
----
+安装脚本需联网获取 llama.cpp，版本可能与便携包不同。完成后按[快速开始](#快速开始)放入模型并启动。网页位于 `webui/`，无需构建。
 
 ## OpenAI 兼容 API
 
-服务启动后默认提供本机 OpenAI 兼容接口（仅监听 `127.0.0.1`）：
-- **Base URL**：`http://127.0.0.1:8080/v1`
-- **API Key**：任意非空字符串（如 `local`）
-- **Model**：网页左上角模型列表中的完整模型 ID
+服务只监听本机。客户端的 Base URL 默认填 `http://127.0.0.1:8080/v1`，端口以启动窗口为准。Model 填网页中的完整模型 ID。若客户端要求 API Key，可填 `local`。
 
-## License
+## 许可
 
-[MIT](LICENSE)（第三方推理引擎 `llama.cpp` 及前端离线库 `KaTeX`、`PDF.js`、`Mermaid` 分别遵循各自开源许可）
+项目代码采用 [MIT](LICENSE) 许可。llama.cpp、KaTeX、PDF.js、Mermaid 及模型分别遵循各自许可。

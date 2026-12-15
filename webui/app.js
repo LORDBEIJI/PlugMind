@@ -6,17 +6,17 @@
   const MODEL_CATALOG = {
     'Qwen3.5-2B': {
       index: '01',
-      tag: 'FAST · VISION',
+      tag: 'FAST',
       size: '1.2 GB',
-      desc: '秒开轻量多模态，适合快速问答、截图 OCR 与低配设备',
+      desc: '适合快速问答，配合视觉投影文件可读取截图',
       supportsThinking: true,
       order: 1,
     },
     'Qwen3.5-4B': {
       index: '02',
-      tag: 'VISION · ALL-ROUND',
+      tag: 'ALL-ROUND',
       size: '2.6 GB',
-      desc: '高精度识图与图表解析，兼顾深度逻辑推理与日常开发',
+      desc: '适合推理与日常开发，配合视觉投影文件可解析图表',
       supportsThinking: true,
       order: 2,
     },
@@ -187,12 +187,10 @@
 
   function modelSupportsVision(m) {
     if (!m) return false;
-    if (/^Qwen3-(Coder-)?30B/i.test(m.id)) return false;
-    if (/^Qwen3\.5-[24]B$/i.test(m.id)) return true;
     if (Array.isArray(m.architecture?.input_modalities) && m.architecture.input_modalities.includes('image')) {
       return true;
     }
-    if (typeof m.status?.preset === 'string' && /mmproj\s*=/i.test(m.status.preset)) {
+    if (typeof m.status?.preset === 'string' && /^[ \t]*mmproj[ \t]*=[ \t]*\S/im.test(m.status.preset)) {
       return true;
     }
     return false;
