@@ -1,0 +1,48 @@
+name: Sync PlugMind to Gitee
+on:
+  push:
+    branches: ['**']
+    tags: ['**']
+  workflow_run:
+    workflows: ['Release Portable Package']
+    types: [completed]
+  release:
+    types: [published, edited]
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gitee-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'LORDBEIJI/PlugMind'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Push branches and tags without overwriting divergent history
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          test -n "$GITEE_TOKEN" || { echo "::warning::Waiting for GITEE_TOKEN"; echo "MISSING_TOKEN=1" >> "$GITHUB_ENV"; exit 0; }
+          git remote set-head origin -d
+          git -c 'credential.helper=!f() { if [ "$1" = get ]; then printf "username=xinhang-li-LORD\npassword=%s\n" "$GITEE_TOKEN"; fi; }; f' \
+            push https://gitee.com/xinhang-li-LORD/PlugMind.git \
+            'refs/remotes/origin/*:refs/heads/*' 'refs/tags/*:refs/tags/*'
+      - name: Publish missing portable packages and verify downloads
+        if: env.MISSING_TOKEN != '1'
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          VERIFY: ${{ github.event_name == 'workflow_dispatch' }}
+        run: python3 .github/sync_gitee.py
